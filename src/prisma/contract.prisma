@@ -1,0 +1,26 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model Category {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  transactions Transaction[]
+  createdAt    DateTime      @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+}
+
+model Transaction {
+  id            Int      @id @default(autoincrement())
+  title         String
+  amountInCents Int
+  type          String
+  date          DateTime @default(now())
+  category      Category @relation(fields: [categoryId], references: [id])
+  categoryId    Int
+  createdAt     DateTime @default(now()) @onCreate(now())
+  updatedAt     temporal.UpdatedAt
+}

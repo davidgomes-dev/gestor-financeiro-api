@@ -4,6 +4,37 @@ import { db } from "./prisma/db";
 const app = express();
 app.use(express.json());
 
+// Valida month e year e calcula o intervalo do mês, em UTC
+function parsePeriod(month: unknown, year: unknown) {
+  if (month === undefined || year === undefined) {
+    return { error: "Informe month e year juntos." };
+  }
+
+  if (typeof month !== "string" || !/^(0?[1-9]|1[0-2])$/.test(month)) {
+    return { error: "month deve ser um número inteiro entre 1 e 12." };
+  }
+
+  const yearNumber = Number(year);
+  if (
+    typeof year !== "string" ||
+    !/^\d{4}$/.test(year) ||
+    yearNumber < 1900 ||
+    yearNumber > 2100
+  ) {
+    return { error: "year deve ter 4 dígitos e estar entre 1900 e 2100." };
+  }
+
+  // Intervalo: do início do mês (inclusive) ao início do mês seguinte (exclusive).
+  // Em Date.UTC os meses começam em 0, por isso o "- 1" no início.
+  const monthNumber = Number(month);
+  return {
+    month: monthNumber,
+    year: yearNumber,
+    startDate: new Date(Date.UTC(yearNumber, monthNumber - 1, 1)),
+    endDate: new Date(Date.UTC(yearNumber, monthNumber, 1)),
+  };
+}
+
 app.get("/health", (_req, res) => {
   return res.status(200).json({
     status: "ok",
@@ -141,39 +172,14 @@ app.get("/transactions", async (req, res) => {
       return res.status(200).json(transactions);
     }
 
-    if (month === undefined || year === undefined) {
-      return res.status(400).json({
-        error: "Informe month e year juntos para filtrar por período.",
-      });
+    const period = parsePeriod(month, year);
+    if ("error" in period) {
+      return res.status(400).json({ error: period.error });
     }
-
-    if (typeof month !== "string" || !/^(0?[1-9]|1[0-2])$/.test(month)) {
-      return res.status(400).json({
-        error: "month deve ser um número inteiro entre 1 e 12.",
-      });
-    }
-
-    const yearNumber = Number(year);
-    if (
-      typeof year !== "string" ||
-      !/^\d{4}$/.test(year) ||
-      yearNumber < 1900 ||
-      yearNumber > 2100
-    ) {
-      return res.status(400).json({
-        error: "year deve ter 4 dígitos e estar entre 1900 e 2100.",
-      });
-    }
-
-    // Intervalo: do início do mês (inclusive) ao início do mês seguinte (exclusive).
-    // Em Date.UTC os meses começam em 0, por isso o "- 1" no início.
-    const monthNumber = Number(month);
-    const startDate = new Date(Date.UTC(yearNumber, monthNumber - 1, 1));
-    const endDate = new Date(Date.UTC(yearNumber, monthNumber, 1));
 
     const transactions = await db.orm.public.Transaction
-      .where((t) => t.date.gte(startDate))
-      .where((t) => t.date.lt(endDate))
+      .where((t) => t.date.gte(period.startDate))
+      .where((t) => t.date.lt(period.endDate))
       .all();
 
     return res.status(200).json(transactions);
@@ -184,6 +190,43 @@ app.get("/transactions", async (req, res) => {
     });
   }
 });
+
+// Resumo mensal: receitas, despesas e saldo
+app.get("/summary", async (req, res) => {
+  try {
+    const period = parsePeriod(req.query.month, req.query.year);
+    if ("error" in period) {
+      return res.status(400).json({ error: period.error });
+    }
+
+    const { month, year, startDate, endDate } = period;
+
+    const totals = await db.orm.public.Transaction
+      .where((t) => t.date.gte(startDate))
+      .where((t) => t.date.lt(endDate))
+      .groupBy("type")
+      .aggregate((a) => ({ total: a.sum("amountInCents") }));
+
+    const totalIncomeInCents =
+      totals.find((t) => t.type === "INCOME")?.total ?? 0;
+    const totalExpenseInCents =
+      totals.find((t) => t.type === "EXPENSE")?.total ?? 0;
+
+    return res.status(200).json({
+      month,
+      year,
+      totalIncomeInCents,
+      totalExpenseInCents,
+      balanceInCents: totalIncomeInCents - totalExpenseInCents,
+    });
+  } catch (error) {
+    console.error("Erro ao gerar resumo:", error);
+    return res.status(500).json({
+      error: "Erro interno ao gerar resumo.",
+    });
+  }
+});
+
 const PORT = process.env.PORT || 3333;
 
 app.listen(PORT, () => {

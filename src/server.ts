@@ -131,10 +131,51 @@ app.post("/transactions", async (req, res) => {
   }
 });
 
-// Listar todas as transações
-app.get("/transactions", async (_req, res) => {
+// Listar transações (filtro opcional por mês e ano, em UTC)
+app.get("/transactions", async (req, res) => {
   try {
-    const transactions = await db.orm.public.Transaction.all();
+    const { month, year } = req.query;
+
+    if (month === undefined && year === undefined) {
+      const transactions = await db.orm.public.Transaction.all();
+      return res.status(200).json(transactions);
+    }
+
+    if (month === undefined || year === undefined) {
+      return res.status(400).json({
+        error: "Informe month e year juntos para filtrar por período.",
+      });
+    }
+
+    if (typeof month !== "string" || !/^(0?[1-9]|1[0-2])$/.test(month)) {
+      return res.status(400).json({
+        error: "month deve ser um número inteiro entre 1 e 12.",
+      });
+    }
+
+    const yearNumber = Number(year);
+    if (
+      typeof year !== "string" ||
+      !/^\d{4}$/.test(year) ||
+      yearNumber < 1900 ||
+      yearNumber > 2100
+    ) {
+      return res.status(400).json({
+        error: "year deve ter 4 dígitos e estar entre 1900 e 2100.",
+      });
+    }
+
+    // Intervalo: do início do mês (inclusive) ao início do mês seguinte (exclusive).
+    // Em Date.UTC os meses começam em 0, por isso o "- 1" no início.
+    const monthNumber = Number(month);
+    const startDate = new Date(Date.UTC(yearNumber, monthNumber - 1, 1));
+    const endDate = new Date(Date.UTC(yearNumber, monthNumber, 1));
+
+    const transactions = await db.orm.public.Transaction
+      .where((t) => t.date.gte(startDate))
+      .where((t) => t.date.lt(endDate))
+      .all();
+
     return res.status(200).json(transactions);
   } catch (error) {
     console.error("Erro ao listar transações:", error);

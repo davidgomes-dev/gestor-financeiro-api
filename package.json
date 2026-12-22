@@ -10,16 +10,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/davidgsf7-pixel/gestor-financeiro-api.git"
+    "url": "git+https://github.com/davidgomes-dev/gestor-financeiro-api.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/davidgsf7-pixel/gestor-financeiro-api/issues"
+    "url": "https://github.com/davidgomes-dev/gestor-financeiro-api/issues"
   },
-  "homepage": "https://github.com/davidgsf7-pixel/gestor-financeiro-api#readme",
+  "homepage": "https://github.com/davidgomes-dev/gestor-financeiro-api#readme",
   "dependencies": {
     "@prisma/client": "^7.10.1",
     "@prisma/orm-family-sql": "8.0.0-rc.29",
